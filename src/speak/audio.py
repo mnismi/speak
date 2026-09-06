@@ -4,6 +4,10 @@
 torch on some installs, and the CLI defers that cost until after argument parsing.
 """
 
+import shutil
+import subprocess
+import time
+
 RATE = 24000
 
 
@@ -31,3 +35,106 @@ def to_pcm(a, np):
     """Clipped little-endian signed 16-bit PCM, ready for a sound device."""
     a = as_float(a, np)
     return (np.clip(a, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+
+
+def _sounddevice():
+    """The sounddevice module if it has a usable output device, else None."""
+    try:
+        import sounddevice
+    except Exception:
+        return None
+    try:
+        sounddevice.query_devices(kind="output")
+    except Exception:
+        return None
+    return sounddevice
+
+
+def player_cmd():
+    """A subprocess player that reads raw PCM on stdin. Linux fallback only."""
+    if shutil.which("paplay"):
+        return ["paplay", "--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1"]
+    if shutil.which("aplay"):
+        return ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]
+    if shutil.which("ffplay"):
+        return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet",
+                "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-"]
+    return None
+
+
+def backend_name():
+    """Which playback path this machine will use. For --selftest."""
+    if _sounddevice() is not None:
+        return "sounddevice"
+    cmd = player_cmd()
+    return cmd[0] if cmd else "none"
+
+
+class _StreamPlayer:
+    """sounddevice. Available on all three platforms; ships PortAudio on mac/Windows."""
+
+    def __init__(self, sd, rate):
+        self._stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16")
+        self._stream.start()
+
+    def write(self, pcm):
+        self._stream.write(pcm)
+
+    def close(self):
+        # stop() waits for the buffer to drain; close() releases the device.
+        self._stream.stop()
+        self._stream.close()
+
+
+class _SubprocessPlayer:
+    """paplay/aplay/ffplay reading raw PCM on stdin. Linux fallback."""
+
+    def __init__(self, cmd, rate):
+        self._rate = rate
+        self._played = 0
+        self._started = time.monotonic()
+        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    def write(self, pcm):
+        try:
+            self._proc.stdin.write(pcm)
+            self._proc.stdin.flush()
+        except BrokenPipeError:
+            return
+        self._played += len(pcm) // 2
+
+    def close(self):
+        try:
+            self._proc.stdin.close()
+        except (OSError, BrokenPipeError):
+            pass
+        self._proc.wait()
+        # paplay can hand a short clip to the sink and exit well before it has been
+        # heard, so wait out whatever is still in flight rather than trusting its exit.
+        left = self._played / self._rate - (time.monotonic() - self._started)
+        if left > 0:
+            time.sleep(min(left, 5.0))
+
+
+def open_player(rate=RATE):
+    """A started player for this machine. Raises RuntimeError if there is no output."""
+    sd = _sounddevice()
+    if sd is not None:
+        return _StreamPlayer(sd, rate)
+    cmd = player_cmd()
+    if cmd is not None:
+        return _SubprocessPlayer(cmd, rate)
+    raise RuntimeError(
+        "no audio output found. On Linux install one with:\n"
+        "  sudo apt install -y libportaudio2\n"
+        "or:\n"
+        "  sudo apt install -y pulseaudio-utils\n"
+        'or write a file instead: speak -o out.wav "..."'
+    )
+
+
+def write_wav(path, audio, np, rate=RATE):
+    """Write float audio to a WAV file. Used by -o."""
+    import soundfile as sf
+
+    sf.write(path, as_float(audio, np), rate)
