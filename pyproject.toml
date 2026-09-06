@@ -9,6 +9,11 @@ dependencies = [
     "numpy",
     "torch",
     "sounddevice",
+    # Kokoro's phonemiser needs this spaCy model. Left undeclared, spaCy tries to
+    # download it at runtime by shelling out to a package installer - which has
+    # nowhere to install into inside a `uv tool` environment, and dies with
+    # "No virtual environment found". Declaring it means it is simply there.
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
     "pyobjc-framework-Cocoa; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz; sys_platform == 'darwin'",
 ]
@@ -22,6 +27,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/speak"]
+
+# The spaCy model is pinned by URL; hatchling refuses direct references otherwise.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
