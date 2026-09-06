@@ -1,0 +1,54 @@
+import pytest
+
+from speak import cli
+
+
+def test_parser_defaults():
+    args = cli.parser().parse_args(["hello"])
+    assert args.text == ["hello"]
+    assert args.voice == "af_heart"
+    assert args.speed == 1.0
+    assert args.lang == "a"
+    assert args.out is None
+    assert args.selftest is False
+
+
+def test_parser_reads_env_defaults(monkeypatch):
+    monkeypatch.setenv("SPEAK_VOICE", "am_michael")
+    monkeypatch.setenv("SPEAK_SPEED", "1.4")
+    monkeypatch.setenv("SPEAK_LANG", "b")
+    args = cli.parser().parse_args(["hi"])
+    assert args.voice == "am_michael"
+    assert args.speed == 1.4
+    assert args.lang == "b"
+
+
+def test_read_text_joins_arguments():
+    assert cli.read_text(["one", "two"], lambda: "") == "one two"
+
+
+def test_read_text_falls_back_to_stdin():
+    assert cli.read_text([], lambda: "  piped in \n") == "piped in"
+
+
+def test_read_text_rejects_empty_input():
+    with pytest.raises(SystemExit):
+        cli.read_text([], lambda: "   ")
+
+
+def test_selftest_reports_both_backends(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.duck, "backend_name", lambda: "macos")
+    cli.selftest()
+    out = capsys.readouterr().out
+    assert "playback: sounddevice" in out
+    assert "ducking: macos" in out
+
+
+def test_main_runs_selftest_without_synthesising(monkeypatch):
+    monkeypatch.setattr(cli.sys, "argv", ["speak", "--selftest"])
+    called = []
+    monkeypatch.setattr(cli, "selftest", lambda: called.append(1))
+    monkeypatch.setattr(cli, "speak", lambda *a, **k: pytest.fail("should not synthesise"))
+    cli.main()
+    assert called == [1]
