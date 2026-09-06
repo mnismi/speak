@@ -59,7 +59,8 @@ def selftest():
     print("playback: %s" % audio.backend_name())
     print("ducking: %s" % duck.backend_name())
     if sys.platform == "darwin":
-        print("accessibility: %s" % ("yes" if _accessibility_ok() else "no"))
+        ok = _accessibility_ok()
+        print("accessibility: %s" % ("unknown" if ok is None else "yes" if ok else "no"))
 
 
 def _prefer_cache(voice):

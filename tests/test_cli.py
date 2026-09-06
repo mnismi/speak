@@ -86,3 +86,21 @@ def test_selftest_omits_accessibility_off_macos(capsys, monkeypatch):
     monkeypatch.setattr(cli.sys, "platform", "linux")
     cli.selftest()
     assert "accessibility" not in capsys.readouterr().out
+
+
+def test_selftest_reports_unknown_accessibility(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.duck, "backend_name", lambda: "macos")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli, "_accessibility_ok", lambda: None)
+    cli.selftest()
+    assert "accessibility: unknown" in capsys.readouterr().out
+
+
+def test_selftest_reports_granted_accessibility(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.duck, "backend_name", lambda: "macos")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli, "_accessibility_ok", lambda: True)
+    cli.selftest()
+    assert "accessibility: yes" in capsys.readouterr().out

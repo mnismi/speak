@@ -58,3 +58,38 @@ def test_output_running_is_false_off_macos(monkeypatch):
 def test_press_is_false_without_pyobjc(monkeypatch):
     monkeypatch.setattr(macos, "_quartz", lambda: (None, None))
     assert macos.press_play_pause() is False
+
+
+def test_accessibility_is_unknown_when_the_function_is_missing(monkeypatch):
+    monkeypatch.setattr(macos, "_ax_is_trusted", lambda: None)
+    assert macos.accessibility_ok() is None
+
+
+def test_accessibility_is_unknown_when_the_call_raises(monkeypatch):
+    def boom():
+        raise RuntimeError("not permitted")
+
+    monkeypatch.setattr(macos, "_ax_is_trusted", lambda: boom)
+    assert macos.accessibility_ok() is None
+
+
+def test_accessibility_true_when_trusted(monkeypatch):
+    monkeypatch.setattr(macos, "_ax_is_trusted", lambda: lambda: True)
+    assert macos.accessibility_ok() is True
+
+
+def test_accessibility_false_when_not_trusted(monkeypatch):
+    monkeypatch.setattr(macos, "_ax_is_trusted", lambda: lambda: False)
+    assert macos.accessibility_ok() is False
+
+
+def test_ax_lookup_skips_modules_without_the_symbol(monkeypatch):
+    import sys as _sys
+    import types
+
+    empty = types.ModuleType("ApplicationServices")
+    has_it = types.ModuleType("Quartz")
+    has_it.AXIsProcessTrusted = lambda: True
+    monkeypatch.setitem(_sys.modules, "ApplicationServices", empty)
+    monkeypatch.setitem(_sys.modules, "Quartz", has_it)
+    assert macos._ax_is_trusted()() is True

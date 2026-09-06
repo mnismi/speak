@@ -13,6 +13,7 @@ than stopped it, we press again and abandon ducking for this run.
 
 import ctypes
 import ctypes.util
+import importlib
 import time
 
 NX_KEYTYPE_PLAY = 16
@@ -101,15 +102,34 @@ def press_play_pause():
     return True
 
 
+def _ax_is_trusted():
+    """AXIsProcessTrusted from wherever pyobjc exposes it, or None if nowhere."""
+    for name in ("ApplicationServices", "HIServices", "Quartz"):
+        try:
+            module = importlib.import_module(name)
+        except Exception:
+            continue
+        fn = getattr(module, "AXIsProcessTrusted", None)
+        if fn is not None:
+            return fn
+    return None
+
+
 def accessibility_ok():
-    """True when this process may post synthesised events. For the installer."""
-    quartz, _ = _quartz()
-    if quartz is None:
-        return False
+    """True or False when we can tell, None when we cannot.
+
+    AXIsProcessTrusted lives in ApplicationServices rather than Quartz, and which
+    pyobjc package exposes it has moved around. Reporting "unknown" beats reporting
+    a confident "no", which would have the installer nag about a permission that is
+    already granted, with no way to tell the two apart.
+    """
+    fn = _ax_is_trusted()
+    if fn is None:
+        return None
     try:
-        return bool(quartz.AXIsProcessTrusted())
+        return bool(fn())
     except Exception:
-        return False
+        return None
 
 
 def duck():

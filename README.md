@@ -92,6 +92,10 @@ the subprocess fallback is used), `ducking: windows`.
   System Settings > Privacy & Security > Accessibility. If it is still ignored with
   permission granted, macOS has restricted synthesised media keys, and the fallback
   is dipping system output volume instead.
+- **Which pyobjc package exposes `AXIsProcessTrusted`.** It is an ApplicationServices
+  symbol; the code tries ApplicationServices, HIServices and Quartz in turn and
+  reports `accessibility: unknown` if none of them has it. If you see `unknown` on a
+  Mac, find the right import and pin it.
 - **espeak data on macOS.** It ships as a wheel on Linux and Windows. If synthesis
   fails on the Mac with a phonemiser error, `brew install espeak-ng` and add that to
   `install.sh`.
