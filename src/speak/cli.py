@@ -16,7 +16,7 @@ import os
 import sys
 import warnings
 
-from speak import audio, duck
+from speak import audio, claude_md, duck
 
 REPO = "hexgrad/Kokoro-82M"
 
@@ -34,6 +34,10 @@ def parser():
     p.add_argument("-o", "--out", metavar="WAV", help="write a WAV file instead of playing")
     p.add_argument("--selftest", action="store_true",
                    help="report which playback and ducking backends this machine uses")
+    p.add_argument("--install-claude-md", action="store_true",
+                   help="write the speak instruction into the global CLAUDE.md")
+    p.add_argument("--claude-md-path", default=os.path.expanduser("~/.claude/CLAUDE.md"),
+                   help="where that file lives")
     return p
 
 
@@ -45,9 +49,17 @@ def read_text(words, stdin_read):
     return text
 
 
+def _accessibility_ok():
+    from speak.duck import macos
+
+    return macos.accessibility_ok()
+
+
 def selftest():
     print("playback: %s" % audio.backend_name())
     print("ducking: %s" % duck.backend_name())
+    if sys.platform == "darwin":
+        print("accessibility: %s" % ("yes" if _accessibility_ok() else "no"))
 
 
 def _prefer_cache(voice):
@@ -101,6 +113,10 @@ def main():
     args = parser().parse_args()
     if args.selftest:
         selftest()
+        return
+    if args.install_claude_md:
+        action = claude_md.install(args.claude_md_path)
+        print("CLAUDE.md %s: %s" % (action, args.claude_md_path))
         return
     text = read_text(args.text, sys.stdin.read)
     speak(text, args.voice, args.speed, args.lang, args.out)

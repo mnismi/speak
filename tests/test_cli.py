@@ -52,3 +52,37 @@ def test_main_runs_selftest_without_synthesising(monkeypatch):
     monkeypatch.setattr(cli, "speak", lambda *a, **k: pytest.fail("should not synthesise"))
     cli.main()
     assert called == [1]
+
+
+def test_install_claude_md_writes_the_block(tmp_path, monkeypatch, capsys):
+    target = tmp_path / "CLAUDE.md"
+    monkeypatch.setattr(cli.sys, "argv",
+                        ["speak", "--install-claude-md", "--claude-md-path", str(target)])
+    cli.main()
+    assert cli.claude_md.BEGIN in target.read_text()
+    assert "created" in capsys.readouterr().out
+
+
+def test_install_claude_md_does_not_synthesise(tmp_path, monkeypatch):
+    target = tmp_path / "CLAUDE.md"
+    monkeypatch.setattr(cli.sys, "argv",
+                        ["speak", "--install-claude-md", "--claude-md-path", str(target)])
+    monkeypatch.setattr(cli, "speak", lambda *a, **k: pytest.fail("should not synthesise"))
+    cli.main()
+
+
+def test_selftest_reports_accessibility_on_macos(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.duck, "backend_name", lambda: "macos")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli, "_accessibility_ok", lambda: False)
+    cli.selftest()
+    assert "accessibility: no" in capsys.readouterr().out
+
+
+def test_selftest_omits_accessibility_off_macos(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.duck, "backend_name", lambda: "windows")
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    cli.selftest()
+    assert "accessibility" not in capsys.readouterr().out
