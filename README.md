@@ -67,27 +67,33 @@ uv run pytest -v
 
 The first run downloads torch and kokoro — several hundred MB, once.
 
+## Verified
+
+Native Windows 11, PowerShell 5.1, from a machine with no `uv` and no `speak`:
+
+- `install.ps1` runs clean from the published one-liner.
+- `speak --selftest` reports `playback: sounddevice`, `ducking: windows` — PortAudio
+  ships with the wheel, so no system audio package is needed.
+- `speak` resolves in **Git Bash** as well as PowerShell. That matters: Claude Code's
+  Bash tool uses Git Bash on Windows.
+- torch resolves to `2.14.0+cpu`, not the CUDA build.
+- Kokoro's espeak data (`espeakng-loader`, `phonemizer-fork`) installs from wheels;
+  no system `espeak-ng` needed.
+- Installed size is about 900 MB, plus a 314 MB voice model in the Hugging Face cache.
+
+WSL, development checkout: 62 tests pass, `playback: paplay` (PortAudio is absent, so
+the subprocess fallback is used), `ducking: windows`.
+
 ## Unverified
 
-The package builds, its 62 tests pass, and it speaks on WSL, where it reports
-`playback: paplay` and `ducking: windows`. These are not yet confirmed:
-
-- **The installer has not been run.** `install.sh` passes `sh -n` and `install.ps1`
-  has not been executed at all. First run of either is still the real test.
-- **torch resolving to the CPU wheels.** After the first `uv tool install`, check
-  with `uv tool run --from speak python -c "import torch; print(torch.__version__)"`.
-  The version must end in `+cpu`. If it does not, add
-  `--index pytorch-cpu=https://download.pytorch.org/whl/cpu` to the install line —
-  the CUDA build is gigabytes against roughly 200 MB.
-- **macOS ducking** has not been run on a real Mac. Confirm `speak --selftest`
-  reports `ducking: macos` and `accessibility: yes`, then check that music pauses
-  and resumes. If the key is ignored, grant the terminal Accessibility permission in
+- **macOS, entirely.** Nothing has been run on a Mac. Confirm `speak --selftest`
+  reports `ducking: macos` and `accessibility: yes`, then check that music pauses and
+  resumes. If the key is ignored, grant the terminal Accessibility permission in
   System Settings > Privacy & Security > Accessibility. If it is still ignored with
   permission granted, macOS has restricted synthesised media keys, and the fallback
   is dipping system output volume instead.
-- **espeak data on macOS and Windows.** Kokoro's phonemiser ships espeak data as a
-  wheel on Linux, which is why no system `espeak-ng` is needed there. If synthesis
-  fails on the other platforms with a phonemiser error, install `espeak-ng` via
-  Homebrew or winget and add that step to the installer.
-- **Git Bash on Windows.** Claude Code's Bash tool uses Git Bash, so `speak` must
-  resolve there and not only in PowerShell. Check both.
+- **espeak data on macOS.** It ships as a wheel on Linux and Windows. If synthesis
+  fails on the Mac with a phonemiser error, `brew install espeak-ng` and add that to
+  `install.sh`.
+- **Desktop Linux ducking.** The `playerctl` path has unit tests but has never run
+  against a real MPRIS player; WSL uses the Windows backend instead.
