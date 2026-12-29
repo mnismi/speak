@@ -52,7 +52,7 @@ Invoke-Native -IgnoreExit { $script:help = (uv tool install --help 2>&1 | Out-St
 if ($help -match '--torch-backend') { $torchFlag = @('--torch-backend=cpu') }
 
 Say "Installing speak from $src"
-Invoke-Native { uv tool install --force @torchFlag $src }
+Invoke-Native { uv tool install --force --python 3.12 @torchFlag $src }
 Invoke-Native -IgnoreExit { uv tool update-shell 2>&1 | Out-Null }
 
 # 3. The Claude Code instruction.

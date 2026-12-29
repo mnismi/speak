@@ -7,7 +7,9 @@ dependencies = [
     "kokoro>=0.9.4",
     "soundfile",
     "numpy",
-    "torch",
+    # 2.16 removed torch.jit.script, which spaCy's curated-transformers calls on import.
+    # 2.14 is the newest tried here; installs do not read uv.lock, so cap it.
+    "torch<2.15",
     "sounddevice",
     # Kokoro's phonemiser needs this spaCy model. Left undeclared, spaCy tries to
     # download it at runtime by shelling out to a package installer - which has

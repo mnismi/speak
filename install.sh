@@ -42,9 +42,11 @@ if uv tool install --help 2>/dev/null | grep -q -- "--torch-backend"; then
     TORCH_FLAG="--torch-backend=cpu"
 fi
 
+# --python because `uv tool install` was seen taking the newest Python on the machine,
+# outside the range pyproject.toml asks for.
 say "Installing speak from $SRC"
 # shellcheck disable=SC2086
-uv tool install --force $TORCH_FLAG "$SRC"
+uv tool install --force --python 3.12 $TORCH_FLAG "$SRC"
 uv tool update-shell >/dev/null 2>&1 || true
 
 # 4. The Claude Code instruction.
