@@ -7,7 +7,7 @@ def test_parser_defaults():
     args = cli.parser().parse_args(["hello"])
     assert args.text == ["hello"]
     assert args.voice == "af_heart"
-    assert args.speed == 1.0
+    assert args.speed is None  # resolved later: flag, environment, saved, 1.0
     assert args.lang == "a"
     assert args.out is None
     assert args.selftest is False
@@ -15,11 +15,9 @@ def test_parser_defaults():
 
 def test_parser_reads_env_defaults(monkeypatch):
     monkeypatch.setenv("SPEAK_VOICE", "am_michael")
-    monkeypatch.setenv("SPEAK_SPEED", "1.4")
     monkeypatch.setenv("SPEAK_LANG", "b")
     args = cli.parser().parse_args(["hi"])
     assert args.voice == "am_michael"
-    assert args.speed == 1.4
     assert args.lang == "b"
 
 
@@ -104,3 +102,27 @@ def test_selftest_reports_granted_accessibility(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_accessibility_ok", lambda: True)
     cli.selftest()
     assert "accessibility: yes" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv, call", [
+    (["--stop"], ("stop",)),
+    (["--faster"], ("nudge", 0.1)),
+    (["--slower"], ("nudge", -0.1)),
+    (["--set-speed", "1.3"], ("set_speed", 1.3)),
+])
+def test_control_flags_do_not_synthesise(argv, call, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli.sys, "argv", ["speak", *argv])
+    monkeypatch.setattr(cli, "speak", lambda *a, **k: pytest.fail("should not synthesise"))
+    monkeypatch.setattr(cli.control, "stop", lambda: calls.append(("stop",)))
+    monkeypatch.setattr(cli.control, "nudge", lambda by: calls.append(("nudge", by)) or 1.0)
+    monkeypatch.setattr(cli.control, "set_speed", lambda s: calls.append(("set_speed", s)) or s)
+    cli.main()
+    assert calls == [call]
+
+
+def test_selftest_reports_the_popup(capsys, monkeypatch):
+    monkeypatch.setattr(cli.audio, "backend_name", lambda: "sounddevice")
+    monkeypatch.setattr(cli.popup, "backend_name", lambda: "macos")
+    cli.selftest()
+    assert "popup: macos" in capsys.readouterr().out

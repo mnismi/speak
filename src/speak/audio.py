@@ -9,6 +9,7 @@ import subprocess
 import time
 
 RATE = 24000
+BLOCK = RATE // 20 * 2  # bytes in 50 ms, the most that is written between interruptions
 
 
 def as_float(audio, np):
@@ -35,6 +36,21 @@ def to_pcm(a, np):
     """Clipped little-endian signed 16-bit PCM, ready for a sound device."""
     a = as_float(a, np)
     return (np.clip(a, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+
+
+def silence(seconds):
+    """PCM silence."""
+    return bytes(int(seconds * RATE) * 2)
+
+
+def play(player, pcm, interrupted):
+    """Write `pcm` in small blocks. False, with the rest dropped, once interrupted."""
+    for start in range(0, len(pcm), BLOCK):
+        if interrupted():
+            player.drop()
+            return False
+        player.write(pcm[start:start + BLOCK])
+    return True
 
 
 def _sounddevice():
@@ -80,6 +96,11 @@ class _StreamPlayer:
     def write(self, pcm):
         self._stream.write(pcm)
 
+    def drop(self):
+        """Forget what is queued but not yet heard."""
+        self._stream.abort()
+        self._stream.start()
+
     def close(self):
         # stop() waits for the buffer to drain; close() releases the device.
         self._stream.stop()
@@ -90,10 +111,14 @@ class _SubprocessPlayer:
     """paplay/aplay/ffplay reading raw PCM on stdin. Linux fallback."""
 
     def __init__(self, cmd, rate):
+        self._cmd = cmd
         self._rate = rate
+        self._start()
+
+    def _start(self):
         self._played = 0
         self._started = time.monotonic()
-        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        self._proc = subprocess.Popen(self._cmd, stdin=subprocess.PIPE)
 
     def write(self, pcm):
         try:
@@ -102,6 +127,16 @@ class _SubprocessPlayer:
         except BrokenPipeError:
             return
         self._played += len(pcm) // 2
+
+    def drop(self):
+        """Forget what is queued but not yet heard."""
+        self._proc.kill()
+        try:
+            self._proc.stdin.close()
+        except (OSError, BrokenPipeError):
+            pass
+        self._proc.wait()
+        self._start()
 
     def close(self):
         try:

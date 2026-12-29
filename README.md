@@ -33,6 +33,22 @@ speak -o out.wav "write a file instead of playing"
 speak --selftest
 ```
 
+While it talks:
+
+```sh
+speak --faster            # or --slower; 0.1 at a time, between 0.5 and 2.0
+speak --set-speed 1.3
+speak --stop
+```
+
+A new speed takes hold straight away, by starting the current sentence again, and is
+remembered in `~/.local/state/speak/speed`. `-s` and `SPEAK_SPEED` win over the
+remembered speed. A new `speak` replaces one that is still talking.
+
+On macOS a card at the bottom of the screen shows the sentence, with slower, faster and
+stop buttons. `SPEAK_NO_POPUP=1` hides it. On native Windows the flags can only change
+the speed of the next speech, and `--stop` does nothing.
+
 `SPEAK_VOICE`, `SPEAK_SPEED` and `SPEAK_LANG` set the defaults.
 `SPEAK_NO_DUCK=1` leaves other audio alone.
 `SPEAK_NO_CLAUDE_MD=1` makes the installer skip the CLAUDE.md step.
