@@ -11,13 +11,13 @@ at the end of every response.
 Linux, WSL, macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mnismi/speak/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mnismi/speak/python/install.sh | sh
 ```
 
 Windows:
 
 ```powershell
-irm https://raw.githubusercontent.com/mnismi/speak/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/mnismi/speak/python/install.ps1 | iex
 ```
 
 Re-run either one to update. Nothing is published to PyPI; both install straight

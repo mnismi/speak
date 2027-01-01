@@ -1,13 +1,13 @@
 # Install speak and wire it into Claude Code. Native Windows.
 #
-#   irm https://raw.githubusercontent.com/mnismi/speak/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/mnismi/speak/python/install.ps1 | iex
 #
 # Re-running updates an existing install.
 
 $ErrorActionPreference = 'Stop'
 
-$GitSrc = 'git+https://github.com/mnismi/speak'
-$TarSrc = 'https://github.com/mnismi/speak/archive/refs/heads/main.tar.gz'
+$GitSrc = 'git+https://github.com/mnismi/speak@python'
+$TarSrc = 'https://github.com/mnismi/speak/archive/refs/heads/python.tar.gz'
 $Bin = Join-Path $env:USERPROFILE '.local\bin'
 
 function Say($m) { Write-Host "==> $m" }

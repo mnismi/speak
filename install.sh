@@ -1,14 +1,14 @@
 #!/bin/sh
 # Install speak and wire it into Claude Code. Linux, WSL and macOS.
 #
-#   curl -fsSL https://raw.githubusercontent.com/mnismi/speak/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/mnismi/speak/python/install.sh | sh
 #
 # Re-running updates an existing install. Nothing here prompts: under `curl | sh`
 # stdin is the script itself, so there is no terminal to ask on.
 set -eu
 
-GIT_SRC="git+https://github.com/mnismi/speak"
-TAR_SRC="https://github.com/mnismi/speak/archive/refs/heads/main.tar.gz"
+GIT_SRC="git+https://github.com/mnismi/speak@python"
+TAR_SRC="https://github.com/mnismi/speak/archive/refs/heads/python.tar.gz"
 BIN="$HOME/.local/bin"
 
 say() { printf '==> %s\n' "$*"; }
