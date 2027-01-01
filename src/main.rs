@@ -1,5 +1,6 @@
 //! speak: local text to speech, no network.
 
+mod escape;
 mod text;
 mod voice;
 
@@ -25,7 +26,7 @@ While it talks, the Omarchy shell plugin nismi.speak shows a popup at the bottom
 (slower / faster / stop) and pauses other media. A speed picked there is saved to
 ~/.local/state/speak/speed and becomes the default.
 SPEAK_NO_POPUP=1 hides the popup, SPEAK_NO_DUCK=1 leaves other media playing.
-A new speak replaces one that is still talking.";
+Escape stops it (Hyprland only). A new speak replaces one that is still talking.";
 
 /// How often the signals are looked at while waiting.
 const TICK: Duration = Duration::from_millis(20);
@@ -306,6 +307,9 @@ fn talk(data: &Path, name: &str, parts: Vec<String>, fixed: Option<f32>) {
             parts.len()
         );
         popup(if shown { "update" } else { "show" }, &info);
+        if !shown {
+            escape::grab(me);
+        }
         shown = true;
         match Command::new("pw-play").arg(&wav).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
             Ok(mut player) => {
@@ -322,12 +326,14 @@ fn talk(data: &Path, name: &str, parts: Vec<String>, fixed: Option<f32>) {
             break;
         }
     }
+    escape::release(me);
     let _ = std::fs::remove_file(&wav);
     if talking() == Some(me as i32) {
         let _ = std::fs::remove_file(state().join("pid"));
     }
     popup("hide", &me.to_string());
-    exit(0); // a sentence made ahead may still be in work
+    // A sentence made ahead may still be in work, and a normal exit would pull ONNX Runtime from under it.
+    unsafe { libc::_exit(0) }
 }
 
 #[cfg(test)]
