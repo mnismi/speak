@@ -1,0 +1,46 @@
+name: test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: cargo test --release
+      - if: runner.os != 'Windows'
+        run: ./install.sh
+      - if: runner.os == 'Windows'
+        run: ./install.ps1
+      - name: Phonemes and sound
+        shell: bash
+        run: |
+          bin/speak --phonemes "Hello from Omarchy, it costs \$12.50 at 10:30." | tee phonemes.txt
+          test "$(wc -m < phonemes.txt)" -gt 40
+          bin/speak -s 1 -o out.wav "Hello from Omarchy, it costs \$12.50 at 10:30."
+          test "$(wc -c < out.wav)" -gt 100000
+      - name: Play, stop and Escape (the machine may have no sound device, so this only informs)
+        shell: bash
+        continue-on-error: true
+        run: |
+          long="This is a long sentence, which is stopped before it ends, and it goes on and on. And here is another one that is also long."
+          now() { python3 -c 'import time; print(int(time.time() * 1000))' 2>/dev/null || python -c 'import time; print(int(time.time() * 1000))'; }
+          start=$(now); bin/speak "$long"; echo "whole: $(($(now) - start)) ms"
+          start=$(now); bin/speak "$long" & sleep 3; bin/speak --stop; wait; echo "--stop after 3 s: $(($(now) - start)) ms"
+          start=$(now); bin/speak "$long" & sleep 3
+          case "$RUNNER_OS" in
+            macOS) osascript -e 'tell application "System Events" to key code 53' ;;
+            Windows) powershell -Command '$k = Add-Type -PassThru -Name K -MemberDefinition "[DllImport(`"user32.dll`")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);"; $k::keybd_event(27, 1, 0, [UIntPtr]::Zero); $k::keybd_event(27, 1, 2, [UIntPtr]::Zero)' ;;
+          esac
+          wait; echo "Escape after 3 s: $(($(now) - start)) ms"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speak-${{ matrix.os }}
+          path: |
+            out.wav
+            bin/

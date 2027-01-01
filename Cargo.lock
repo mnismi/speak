@@ -139,6 +139,7 @@ name = "speak"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "libloading",
  "ort",
 ]
 

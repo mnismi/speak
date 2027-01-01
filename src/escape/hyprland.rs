@@ -1,4 +1,4 @@
-//! The Escape key stops the voice. Only under Hyprland; elsewhere this does nothing.
+//! Linux: only under Hyprland; elsewhere this does nothing.
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -35,6 +35,9 @@ end, {{ description = "Stop speaking", ignore_mods = true, device = {{ inclusive
         _ => {}
     }
 }
+
+/// Nothing to do: Hyprland runs speak --stop itself.
+pub fn poll() {}
 
 /// Gives the Escape key back to the apps, unless a newer speak has taken it.
 pub fn release(me: u32) {

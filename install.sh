@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build speak, and download the voice the first time. Run it again after changing the code.
+# Linux and macOS: build speak, and download the voice the first time. Run it again after changing the code.
 set -eu
-if [ "$(uname -s)" != Linux ]; then
-  echo "This version is for Linux. For macOS and Windows: https://github.com/mnismi/speak/tree/python" >&2
-  exit 1
-fi
+case "$(uname -s)" in
+  Linux | Darwin) ;;
+  *) echo "On Windows, run install.ps1" >&2; exit 1 ;;
+esac
 cd "$(dirname "$(readlink -f "$0")")"
 if [ ! -f tools/prepare.py ]; then
   echo "Run this from a copy of the repository: git clone https://github.com/mnismi/speak" >&2

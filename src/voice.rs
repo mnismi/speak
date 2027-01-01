@@ -1,13 +1,13 @@
 //! Kitten TTS 2 Pico on ONNX Runtime.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use ort::session::{Session, builder::GraphOptimizationLevel};
 use ort::value::Tensor;
 
-use crate::text::Phonemizer;
+use crate::system::ONNXRUNTIME;
+use crate::text::{Phonemizer, read_at};
 
 pub const RATE: u32 = 24000;
 pub const VOICES: [&str; 4] = ["otis", "frank", "eleanor", "edith"];
@@ -34,7 +34,7 @@ impl Voice {
             dir.join(format!("{name}.voice")),
             dir.join("words.tsv"),
             dir.join("vocab.tsv"),
-            dir.join("libonnxruntime.so"),
+            dir.join(ONNXRUNTIME),
         ]
     }
 
@@ -42,7 +42,7 @@ impl Voice {
         let [model, style, ..] = Voice::files(dir, name);
         // The model file is already optimized (tools/prepare.py); doing it here takes more time and memory. More threads
         // save little time and no memory.
-        let env = ort::init_from(dir.join("libonnxruntime.so")).map_err(err)?.with_name("speak").with_telemetry(false).build().map_err(err)?;
+        let env = ort::init_from(dir.join(ONNXRUNTIME)).map_err(err)?.with_name("speak").with_telemetry(false).build().map_err(err)?;
         let model = Session::builder(&env)
             .map_err(err)?
             .with_optimization_level(GraphOptimizationLevel::Disable)
@@ -75,7 +75,9 @@ impl Voice {
         ids.extend([10, 0]);
         let mut row = [0u8; ROW * 4];
         let at = (ids.len() - 1).min(ROWS - 1) * row.len();
-        self.style.read_exact_at(&mut row, at as u64).map_err(err)?;
+        if read_at(&self.style, &mut row, at as u64).map_err(err)? != row.len() {
+            return Err("the voice file is too short".into());
+        }
         let style: Vec<f32> = row.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
         let out = self
             .model

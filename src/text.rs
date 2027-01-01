@@ -3,9 +3,15 @@
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fs::File;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+
+/// Reads at a place in the file.
+pub fn read_at(file: &File, buf: &mut [u8], at: u64) -> std::io::Result<usize> {
+    #[cfg(unix)]
+    return std::os::unix::fs::FileExt::read_at(file, buf, at);
+    #[cfg(windows)]
+    return std::os::windows::fs::FileExt::seek_read(file, buf, at);
+}
 
 /// espeak's phonemes and the model's, replaced in this order.
 const ESPEAK: [(&str, &str); 19] = [
@@ -72,7 +78,7 @@ impl Phonemizer {
             let mid = (lo + hi) / 2;
             // the line that holds byte "mid" starts after the last newline before it
             let from = mid.saturating_sub(256).max(lo);
-            let n = self.words.read_at(&mut buf, from).ok()?;
+            let n = read_at(&self.words, &mut buf, from).ok()?;
             let at = (mid - from) as usize;
             let start = buf[..at].iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
             let end = at + buf[at..n].iter().position(|b| *b == b'\n')?;
@@ -162,25 +168,23 @@ type TextToPhonemes = unsafe extern "C" fn(*mut *const c_void, c_int, c_int) -> 
 /// espeak-ng, loaded only when a word needs it.
 struct Espeak {
     to_phonemes: TextToPhonemes,
+    _library: libloading::Library,
 }
 
 impl Espeak {
     fn load(dir: &Path) -> Result<Espeak, String> {
-        let path = |p: &str| CString::new(dir.join(p).as_os_str().as_bytes()).unwrap();
+        let data = CString::new(dir.join("espeak-ng-data").to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+        let error = |e: libloading::Error| format!("espeak-ng: {e}");
         unsafe {
-            let lib = libc::dlopen(path("libespeak-ng.so").as_ptr(), libc::RTLD_NOW);
-            if lib.is_null() {
-                return Err("cannot load libespeak-ng.so".into());
-            }
-            let get = |name: &CStr| Some(libc::dlsym(lib, name.as_ptr())).filter(|p| !p.is_null()).ok_or("libespeak-ng.so lacks a function");
-            let init: unsafe extern "C" fn(c_int, c_int, *const c_char, c_int) -> c_int = std::mem::transmute(get(c"espeak_Initialize")?);
-            let voice: unsafe extern "C" fn(*const c_char) -> c_int = std::mem::transmute(get(c"espeak_SetVoiceByName")?);
-            let to_phonemes: TextToPhonemes = std::mem::transmute(get(c"espeak_TextToPhonemes")?);
+            let lib = libloading::Library::new(dir.join(crate::system::ESPEAK)).map_err(error)?;
+            let init = *lib.get::<unsafe extern "C" fn(c_int, c_int, *const c_char, c_int) -> c_int>(b"espeak_Initialize\0").map_err(error)?;
+            let voice = *lib.get::<unsafe extern "C" fn(*const c_char) -> c_int>(b"espeak_SetVoiceByName\0").map_err(error)?;
+            let to_phonemes = *lib.get::<TextToPhonemes>(b"espeak_TextToPhonemes\0").map_err(error)?;
             // 2: no playback, 0x8000: do not exit on errors
-            if init(2, 0, path("espeak-ng-data").as_ptr(), 0x8000) < 0 || voice(c"en-us".as_ptr()) != 0 {
+            if init(2, 0, data.as_ptr(), 0x8000) < 0 || voice(c"en-us".as_ptr()) != 0 {
                 return Err("espeak-ng cannot start".into());
             }
-            Ok(Espeak { to_phonemes })
+            Ok(Espeak { to_phonemes, _library: lib })
         }
     }
 

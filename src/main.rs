@@ -4,13 +4,18 @@ mod escape;
 mod text;
 mod voice;
 
+#[cfg_attr(unix, path = "unix.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod system;
+
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio, exit};
+use std::process::{Command, Stdio, exit};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
+use system::Player;
 use voice::{RATE, VOICES, Voice};
 
 const USAGE: &str = "speak: local text to speech, no network.
@@ -22,20 +27,25 @@ const USAGE: &str = "speak: local text to speech, no network.
 
 Voices: otis (default), frank, eleanor, edith.
 
-While it talks, the Omarchy shell plugin nismi.speak shows a popup at the bottom of the screen
+Escape stops it (on Linux, only under Hyprland). A new speak replaces one that is still talking.
+
+On Omarchy, while it talks, the shell plugin nismi.speak shows a popup at the bottom of the screen
 (slower / faster / stop) and pauses other media. A speed picked there is saved to
 ~/.local/state/speak/speed and becomes the default.
-SPEAK_NO_POPUP=1 hides the popup, SPEAK_NO_DUCK=1 leaves other media playing.
-Escape stops it (Hyprland only). A new speak replaces one that is still talking.";
+SPEAK_NO_POPUP=1 hides the popup, SPEAK_NO_DUCK=1 leaves other media playing.";
 
-/// How often the signals are looked at while waiting.
+/// How often stop, speed and Escape are looked at while waiting.
 const TICK: Duration = Duration::from_millis(20);
 
 static STOP: AtomicBool = AtomicBool::new(false);
 static SPEED: AtomicBool = AtomicBool::new(false);
 
-extern "C" fn on_signal(s: libc::c_int) {
-    if s == libc::SIGUSR1 { SPEED.store(true, SeqCst) } else { STOP.store(true, SeqCst) }
+/// Told to stop, by another speak or by Escape.
+fn stopped() -> bool {
+    #[cfg(windows)]
+    system::poll();
+    escape::poll();
+    STOP.load(SeqCst)
 }
 
 fn die(e: impl std::fmt::Display) -> ! {
@@ -45,7 +55,7 @@ fn die(e: impl std::fmt::Display) -> ! {
 
 fn dir(var: &str, default: &str) -> PathBuf {
     let base = std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from);
-    base.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(default)).join("speak")
+    base.unwrap_or_else(|| PathBuf::from(std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default()).join(default)).join("speak")
 }
 
 fn state() -> PathBuf {
@@ -64,13 +74,12 @@ fn read_speed() -> f32 {
 /// The speak that is talking now.
 fn talking() -> Option<i32> {
     let pid = std::fs::read_to_string(state().join("pid")).ok()?.trim().parse().ok()?;
-    (pid > 0 && unsafe { libc::kill(pid, 0) } == 0).then_some(pid)
+    (pid > 0 && system::alive(pid)).then_some(pid)
 }
 
-fn signal(pid: Option<i32>, s: libc::c_int) {
-    if let Some(pid) = pid.filter(|p| *p != std::process::id() as i32) {
-        unsafe { libc::kill(pid, s) };
-    }
+/// Another speak that is talking now.
+fn other() -> Option<i32> {
+    talking().filter(|p| *p != std::process::id() as i32)
 }
 
 fn save_speed(speed: f32) {
@@ -79,7 +88,9 @@ fn save_speed(speed: f32) {
     if let Err(e) = std::fs::write(state().join("speed"), format!("{speed}\n")) {
         die(e);
     }
-    signal(talking(), libc::SIGUSR1); // it reads the file again
+    if let Some(pid) = other() {
+        system::reload(pid);
+    }
     println!("{speed}");
 }
 
@@ -167,7 +178,9 @@ fn args() -> Args {
             "-s" | "--speed" => a.speed = Some(limit(number(value()))),
             "-o" | "--out" => a.out = Some(value().into()),
             "--stop" => {
-                signal(talking(), libc::SIGTERM);
+                if let Some(pid) = other() {
+                    system::stop(pid);
+                }
                 exit(0);
             }
             "--faster" => {
@@ -233,7 +246,7 @@ type Done = (Job, Result<Vec<f32>, String>);
 
 /// Waits for the sentence; None when told to stop.
 fn wait(job: Job, done: &Receiver<Done>) -> Option<Vec<f32>> {
-    while !STOP.load(SeqCst) {
+    while !stopped() {
         match done.recv_timeout(TICK) {
             Ok((j, audio)) if j == job => match audio {
                 Ok(a) => return Some(a),
@@ -249,25 +262,23 @@ fn wait(job: Job, done: &Receiver<Done>) -> Option<Vec<f32>> {
     None
 }
 
-/// Waits for the player; false if it was cut short by a signal.
-fn played(player: &mut Child) -> bool {
-    while !STOP.load(SeqCst) && !SPEED.load(SeqCst) {
-        if !matches!(player.try_wait(), Ok(None)) {
+/// Waits for the player; false if it was cut short, by a stop or a new speed.
+fn played(mut player: Player) -> bool {
+    while !stopped() && !SPEED.load(SeqCst) {
+        if player.ended() {
             return true;
         }
         std::thread::sleep(TICK);
     }
-    let _ = player.kill();
-    let _ = player.wait();
     false
 }
 
 fn talk(data: &Path, name: &str, parts: Vec<String>, fixed: Option<f32>) {
     let me = std::process::id();
-    for s in [libc::SIGTERM, libc::SIGINT, libc::SIGUSR1] {
-        unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
+    system::listen();
+    if let Some(pid) = other() {
+        system::stop(pid); // one voice at a time
     }
-    signal(talking(), libc::SIGTERM); // one voice at a time
     let _ = std::fs::create_dir_all(state());
     let _ = std::fs::write(state().join("pid"), format!("{me}\n"));
 
@@ -311,14 +322,14 @@ fn talk(data: &Path, name: &str, parts: Vec<String>, fixed: Option<f32>) {
             escape::grab(me);
         }
         shown = true;
-        match Command::new("pw-play").arg(&wav).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-            Ok(mut player) => {
-                if played(&mut player) {
+        match Player::start(&wav, Duration::from_secs_f64(audio.len() as f64 / RATE as f64)) {
+            Ok(player) => {
+                if played(player) {
                     i += 1;
                 } // else the same sentence again at the new speed, or the end
             }
             Err(e) => {
-                eprintln!("speak: cannot run pw-play: {e}");
+                eprintln!("speak: {e}");
                 break;
             }
         }
@@ -333,7 +344,7 @@ fn talk(data: &Path, name: &str, parts: Vec<String>, fixed: Option<f32>) {
     }
     popup("hide", &me.to_string());
     // A sentence made ahead may still be in work, and a normal exit would pull ONNX Runtime from under it.
-    unsafe { libc::_exit(0) }
+    system::quit()
 }
 
 #[cfg(test)]

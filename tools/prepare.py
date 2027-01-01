@@ -49,5 +49,8 @@ shutil.rmtree(dst, ignore_errors=True)
 for f in ("phondata", "phonindex", "phontab", "intonations", "en_dict"):
     shutil.copy(src / f, dst / f)
 shutil.copytree(src / "lang/gmw", dst / "lang/gmw")
-shutil.copy(espeakng_loader.get_library_path(), out / "libespeak-ng.so")
-shutil.copy(next((Path(ort.__file__).parent / "capi").glob("libonnxruntime.so.*")), out / "libonnxruntime.so")
+ending = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+prefix = "" if sys.platform == "win32" else "lib"
+shutil.copy(espeakng_loader.get_library_path(), out / f"{prefix}espeak-ng{ending}")
+runtime = {".dll": "onnxruntime.dll", ".dylib": "libonnxruntime*.dylib", ".so": "libonnxruntime.so.*"}[ending]
+shutil.copy(next((Path(ort.__file__).parent / "capi").glob(runtime)), out / f"{prefix}onnxruntime{ending}")
