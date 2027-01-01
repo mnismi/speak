@@ -13,7 +13,7 @@ function Invoke-Program {
 
 $base = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $env:USERPROFILE '.local\share' }
 $data = Join-Path $base 'speak\kitten-pico'
-if (-not (Test-Path (Join-Path $data 'pico.onnx'))) {
+if (-not (Test-Path (Join-Path $data 'onnxruntime.dll'))) { # the last file it writes
     Invoke-Program uv run --script --quiet tools/prepare.py $data
 }
 Invoke-Program cargo build --release

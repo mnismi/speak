@@ -28,13 +28,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for name, pack in np.load(get("voices_en.npz")).items():
         assert pack.shape == (510, 256), pack.shape
         (out / f"{name}.voice").write_bytes(pack.astype("<f4").tobytes())
-    vocab = json.loads(get("vocab.json").read_text())
-    (out / "vocab.tsv").write_text("".join(f"{c}\t{i}\n" for c, i in vocab.items()))
+    vocab = json.loads(get("vocab.json").read_text(encoding="utf-8"))
+    (out / "vocab.tsv").write_text("".join(f"{c}\t{i}\n" for c, i in vocab.items()), encoding="utf-8", newline="\n")
 
     # pronunciations: CMUdict, misaki's dictionary over it, and the weak forms of small words
-    words = {w: ipa for w, ipa in json.loads(get("g2p/cmu_misaki_us.json").read_text()).items() if ipa}
+    words = {w: ipa for w, ipa in json.loads(get("g2p/cmu_misaki_us.json").read_text(encoding="utf-8")).items() if ipa}
     gold = Path(find_spec("misaki").submodule_search_locations[0]) / "data/us_gold.json"
-    for w, ipa in json.loads(gold.read_text()).items():
+    for w, ipa in json.loads(gold.read_text(encoding="utf-8")).items():
         ipa = ipa.get("DEFAULT") if isinstance(ipa, dict) else ipa
         if ipa:
             words[w] = ipa

@@ -11,7 +11,8 @@ if [ ! -f tools/prepare.py ]; then
   exit 1
 fi
 data="${XDG_DATA_HOME:-$HOME/.local/share}/speak/kitten-pico"
-[ -f "$data/pico.onnx" ] || uv run --script --quiet tools/prepare.py "$data"
+ls "$data"/libonnxruntime.* >/dev/null 2>&1 || # the last file it writes
+  uv run --script --quiet tools/prepare.py "$data"
 cargo build --release
 mkdir -p bin
 install -m755 target/release/speak bin/speak
